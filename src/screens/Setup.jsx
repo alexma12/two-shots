@@ -15,16 +15,11 @@ export function Setup({ view, dispatch }) {
     return (
       <main className="screen center">
         <div className="card waiting-card">
-          <div className="big-emoji bob">🤫</div>
+          <div className="big-emoji">🤫</div>
           <h2>Word locked in</h2>
           <p className="muted">
             {view.oppSetSecret ? 'Starting…' : `Waiting for ${view.opp.name} to pick yours`}
           </p>
-          <span className="dots">
-            <i />
-            <i />
-            <i />
-          </span>
         </div>
       </main>
     )

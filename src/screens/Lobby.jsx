@@ -34,7 +34,7 @@ export function Lobby({ code, onLeave }) {
       {code ? (
         <div className="room-code">
           {code.split('').map((c, i) => (
-            <span key={i} className="tile hit pop" style={{ animationDelay: `${i * 80}ms` }}>
+            <span key={i} className="tile hit">
               {c}
             </span>
           ))}
@@ -54,11 +54,6 @@ export function Lobby({ code, onLeave }) {
         </button>
       </div>
       <p className="waiting">
-        <span className="dots">
-          <i />
-          <i />
-          <i />
-        </span>
         Waiting for your partner to join
       </p>
     </main>

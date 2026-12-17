@@ -29,13 +29,8 @@ export default function App() {
     return (
       <main className="screen center">
         <div className="card waiting-card">
-          <div className="big-emoji bob">🎯</div>
+          <div className="big-emoji">🎯</div>
           <h2>{status === 'reconnecting' ? 'Reconnecting…' : `Joining ${code}…`}</h2>
-          <span className="dots">
-            <i />
-            <i />
-            <i />
-          </span>
           <button className="btn link" onClick={leave}>
             Cancel
           </button>

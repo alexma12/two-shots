@@ -1,5 +1,3 @@
-import { Confetti } from '../components/Confetti'
-
 function Outcome({ label, res, word, isWinner }) {
   return (
     <div className={`outcome ${isWinner ? 'good' : ''}`}>
@@ -22,7 +20,6 @@ export function Result({ view, dispatch }) {
   const { roundResult: rr, me, opp, myTarget, oppTarget } = view
   return (
     <main className="screen result">
-      {rr.winner === 'me' && <Confetti count={60} />}
       <h2 className="title">
         Round {view.round} · {rr.winner === 'me' ? 'You win!' : rr.winner === 'opp' ? `${opp.name} wins` : 'Tie!'}
       </h2>
@@ -53,8 +50,7 @@ export function Over({ view, dispatch }) {
   const won = view.me.score > view.opp.score
   return (
     <main className="screen center over">
-      {won && <Confetti count={120} />}
-      <div className="big-emoji pop">{won ? '🏆' : '🥈'}</div>
+      <div className="big-emoji">{won ? '🏆' : '🥈'}</div>
       <h1>{won ? 'You win!' : `${view.opp.name} wins!`}</h1>
       <p className="muted">{won ? 'Champion of words.' : 'So close. Rematch?'}</p>
       <div className="card totals">
