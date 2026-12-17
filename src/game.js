@@ -135,7 +135,8 @@ export function apply(state, who, action) {
       const n = lettersOf(word).length
       if (n < 2 || n > MAX_LETTERS) return state
       const category = (action.category || '').trim().slice(0, 24) || 'Anything'
-      const secrets = { ...state.secrets, [who]: { word, category } }
+      // strict: the word is in the dictionary, so guesses must be real words too.
+      const secrets = { ...state.secrets, [who]: { word, category, strict: !!action.strict } }
       const next = { ...state, secrets }
       return secrets.host && secrets.guest ? { ...next, phase: 'guess', shot: 0 } : next
     }
@@ -197,6 +198,7 @@ export function viewFor(state, me) {
       ? {
           category: myTargetSecret.category,
           pattern: patternOf(myTargetSecret.word),
+          strict: !!myTargetSecret.strict,
           word: roundOver || done(state, me) ? myTargetSecret.word : null,
         }
       : null,

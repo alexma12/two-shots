@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { WordPreview } from '../components/Board'
 import { MAX_LETTERS, lettersOf, normalizeWord } from '../game'
+import { checkWord } from '../dictionary'
 
 const CATEGORIES = ['🍕 Food', '🐾 Animals', '🎬 Movies', '🌍 Places', '⭐ Celebs', '🏠 Our place', '💞 Us', '🎲 Anything']
 
@@ -10,6 +11,18 @@ export function Setup({ view, dispatch }) {
   const clean = normalizeWord(word)
   const n = lettersOf(clean).length
   const valid = n >= 2 && n <= MAX_LETTERS && category.trim()
+  const [checking, setChecking] = useState(false)
+  const [notFound, setNotFound] = useState(null) // the word the dictionary didn't know
+
+  const submit = (strict) => dispatch({ type: 'setSecret', category: category.trim(), word: clean, strict })
+  const lockIn = async () => {
+    setChecking(true)
+    const result = await checkWord(clean)
+    setChecking(false)
+    if (result === 'no') setNotFound(clean)
+    else submit(result === 'yes') // 'unknown' (API down): allow, but don't police guesses
+  }
+  const showWarning = notFound && notFound === clean
 
   if (view.meSetSecret) {
     return (
@@ -77,13 +90,26 @@ export function Setup({ view, dispatch }) {
         </p>
       </div>
 
-      <button
-        className="btn primary big sticky-bottom"
-        disabled={!valid}
-        onClick={() => dispatch({ type: 'setSecret', category: category.trim(), word: clean })}
-      >
-        Lock in word 🔒
-      </button>
+      {showWarning ? (
+        <div className="card warn-card sticky-bottom">
+          <p>
+            <b>“{clean}”</b> isn’t in the dictionary. Names and phrases are fine, just check the spelling.
+          </p>
+          <p className="muted small">Since it’s not a dictionary word, any guess will be allowed.</p>
+          <div className="warn-actions">
+            <button className="btn ghost" onClick={() => setNotFound(null)}>
+              Edit
+            </button>
+            <button className="btn primary" onClick={() => submit(false)}>
+              Use anyway
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="btn primary big sticky-bottom" disabled={!valid || checking} onClick={lockIn}>
+          {checking ? 'Checking dictionary…' : 'Lock in word 🔒'}
+        </button>
+      )}
     </main>
   )
 }

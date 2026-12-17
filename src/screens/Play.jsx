@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Board } from '../components/Board'
 import { Keyboard, letterStatus } from '../components/Keyboard'
 import { Confetti } from '../components/Confetti'
+import { checkWord, withSpaces } from '../dictionary'
 
 const plural = (n) => `${n} ${n === 1 ? 'guess' : 'guesses'}`
 
@@ -18,17 +19,43 @@ export function Play({ view, dispatch }) {
 
   // ----- typing (cleared after every reveal) -----
   const [typed, setTyped] = useState('')
+  // Dictionary check state: guesses at a dictionary word must be real words.
+  const [checking, setChecking] = useState(false)
+  const [rejected, setRejected] = useState(0) // bumps to replay the shake
+  const [rejectMsg, setRejectMsg] = useState(null)
   const [typedFor, setTypedFor] = useState(`${round}-${shot}`)
   if (typedFor !== `${round}-${shot}`) {
     setTypedFor(`${round}-${shot}`)
     setTyped('')
+    setRejected(0)
+    setRejectMsg(null)
   }
   const canType = phase === 'guess' && !view.meLocked && !meDone
   const onKey = useCallback((ch) => setTyped((t) => (t.length < maxLetters ? t + ch : t)), [maxLetters])
   const onBack = useCallback(() => setTyped((t) => t.slice(0, -1)), [])
-  const onEnter = useCallback(() => {
-    if (typed.length === maxLetters) dispatch({ type: 'lockGuess', guess: typed })
-  }, [typed, maxLetters, dispatch])
+  const onEnter = useCallback(async () => {
+    if (typed.length !== maxLetters || checking) return
+    if (myTarget.strict) {
+      setChecking(true)
+      const result = await checkWord(withSpaces(typed, myTarget.pattern))
+      setChecking(false)
+      if (result === 'no') {
+        setRejected((n) => n + 1)
+        setRejectMsg(`“${withSpaces(typed, myTarget.pattern)}” isn’t in the dictionary`)
+        navigator.vibrate?.([40, 30, 40])
+        return
+      }
+    }
+    setRejectMsg(null)
+    dispatch({ type: 'lockGuess', guess: typed })
+  }, [typed, maxLetters, checking, myTarget.strict, myTarget.pattern, dispatch])
+  const onKeyTyped = useCallback(
+    (ch) => {
+      setRejectMsg(null)
+      onKey(ch)
+    },
+    [onKey],
+  )
   const giveUp = () => {
     if (confirm('Give up on this word? You’ll lose the round unless they give up too.')) dispatch({ type: 'giveUp' })
   }
@@ -57,9 +84,18 @@ export function Play({ view, dispatch }) {
       <section className="card board-card">
         <div className="board-head">
           <span className="cat">{myTarget.category}</span>
-          <span className="muted small">{maxLetters} letters</span>
+          <span className="muted small">
+            {myTarget.strict && <span className="strict">📖 real words · </span>}
+            {maxLetters} letters
+          </span>
         </div>
-        <Board pattern={myTarget.pattern} rows={myGuesses} current={myCurrent} currentState={view.meLocked ? 'locked' : 'typing'} />
+        <Board
+          pattern={myTarget.pattern}
+          rows={myGuesses}
+          current={myCurrent}
+          currentState={view.meLocked ? 'locked' : 'typing'}
+          shake={rejected}
+        />
         {view.meSolved && <p className="solved-note">You got {myTarget.word} in {plural(myGuesses.length)} 🎉</p>}
         {view.meGaveUp && <p className="gaveup-note">It was {myTarget.word}</p>}
       </section>
@@ -77,12 +113,14 @@ export function Play({ view, dispatch }) {
       <div className="dock">
         {canType && (
           <>
+            {rejectMsg && <div className="toast">{rejectMsg}</div>}
             <Keyboard
-              onKey={onKey}
+              onKey={onKeyTyped}
               onBack={onBack}
               onEnter={onEnter}
               statuses={letterStatus(myGuesses)}
-              canEnter={typed.length === maxLetters}
+              canEnter={typed.length === maxLetters && !checking}
+              enterLabel={checking ? '…' : 'Lock in'}
             />
             <button className="btn link give-up" onClick={giveUp}>
               Give up

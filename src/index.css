@@ -899,3 +899,55 @@ input::placeholder {
 .shot-pill span {
   margin: 0;
 }
+
+/* ---------- dictionary checks ---------- */
+.row.shake {
+  animation: shake 0.45s ease-in-out;
+}
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.toast {
+  align-self: center;
+  margin: 0 auto 10px;
+  width: fit-content;
+  max-width: 100%;
+  background: rgba(253, 164, 175, 0.18);
+  border: 1px solid rgba(253, 164, 175, 0.4);
+  color: #fecdd3;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  text-align: center;
+  animation: rise 0.25s ease-out;
+}
+.strict {
+  color: var(--accent2);
+}
+.warn-card {
+  border-color: rgba(245, 184, 11, 0.5);
+  background: rgba(36, 24, 60, 0.92);
+}
+.warn-card p {
+  margin: 0 0 8px;
+}
+.warn-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+.warn-actions .btn {
+  flex: 1;
+  padding: 14px;
+}

@@ -30,8 +30,9 @@ function Row({ pattern, letters = '', fb, state, animate, hidden }) {
  * current: letters being typed (or locked) for the next row, or null
  * currentState: 'typing' | 'locked' | 'hidden-locked'
  * minRows: empty rows to show so a fresh board doesn't look bare
+ * shake: bump this number to shake the current row (rejected guess)
  */
-export function Board({ pattern, rows, current, currentState = 'typing', minRows = 1, size = 'lg' }) {
+export function Board({ pattern, rows, current, currentState = 'typing', minRows = 1, size = 'lg', shake = 0 }) {
   const seen = useRef(rows.length)
   const letterCount = pattern.replace(/ /g, '').length
   const spaces = pattern.length - letterCount
@@ -45,10 +46,10 @@ export function Board({ pattern, rows, current, currentState = 'typing', minRows
       ))}
       {current != null && (
         <Row
-          key={`c${rows.length}`}
+          key={`c${rows.length}-${shake}`}
           pattern={pattern}
           letters={current}
-          state={currentState === 'typing' ? 'active' : 'locked'}
+          state={currentState === 'typing' ? `active${shake ? ' shake' : ''}` : 'locked'}
           hidden={currentState === 'hidden-locked'}
         />
       )}
