@@ -20,7 +20,7 @@ export function Home({ onHost, onJoin, onResume, saved, error, initialCode }) {
         <h1>
           Two <span>Shots</span>
         </h1>
-        <p className="tagline">Pick a word for each other. Fewest guesses wins. 🎯</p>
+        <p className="tagline">Race your friends to the word. 2–8 players. 🎯</p>
       </div>
 
       {saved && (
@@ -95,15 +95,24 @@ export function Home({ onHost, onJoin, onResume, saved, error, initialCode }) {
       {rules && (
         <div className="card rules">
           <ol>
-            <li>Each of you secretly picks a <b>category</b> and a <b>word</b> for the other.</li>
-            <li>You both guess at the same time. Lock in, then guesses reveal together.</li>
+            <li>
+              <b>Speed round</b> (2–8 players): everyone races to find the same word. 1st, 2nd and 3rd to solve score
+              3, 2 and 1. You see others’ colors, not their letters.
+            </li>
+            <li>
+              <b>Word master</b> (3–8): one player picks the word and the rest race. The master scores if some, but
+              not all, solve it.
+            </li>
+            <li>
+              <b>Duel</b> (2): pick a word for each other. Fewest guesses wins.
+            </li>
+            <li>Everyone locks in a guess, then all guesses reveal together.</li>
             <li>
               Tiles: <span className="chip hit">right spot</span> <span className="chip near">wrong spot</span>{' '}
               <span className="chip miss">not in it</span>
             </li>
-            <li>Keep guessing until you both get it. <b>Fewest guesses wins the round.</b></li>
             <li>Each guess is on a timer (2 minutes by default). Run out and that guess is used up.</li>
-            <li>First to win the set number of rounds (5 by default) takes the game.</li>
+            <li>No one to play with? Add bots 🤖 in the lobby.</li>
           </ol>
         </div>
       )}

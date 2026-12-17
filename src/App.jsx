@@ -5,6 +5,7 @@ import { Setup } from './screens/Setup'
 import { Play } from './screens/Play'
 import { Result, Over } from './screens/Result'
 import { Scorebar } from './components/Scorebar'
+import { FloatingReactions } from './components/Reactions'
 
 const initialCode = new URLSearchParams(location.search).get('room')?.toUpperCase().slice(0, 4) || ''
 
@@ -32,8 +33,6 @@ export default function App() {
     )
   }
 
-  if (role === 'host' && view?.phase === 'lobby') return <Lobby code={code} onLeave={leave} view={view} dispatch={s.dispatch} />
-
   if (!view) {
     return (
       <main className="screen center">
@@ -53,20 +52,24 @@ export default function App() {
     )
   }
 
-  const screens = { setup: Setup, guess: Play, reveal: Play, result: Result, over: Over }
-  const Screen = screens[view.phase]
+  const offlineNames = view.players.filter((p) => !p.connected).map((p) => p.name)
   const meOffline = status === 'reconnecting'
-  const offline = meOffline || (role === 'host' && !view.opp.connected)
+  const banner = meOffline
+    ? 'Reconnecting…'
+    : offlineNames.length && view.phase !== 'lobby'
+      ? `${offlineNames.join(', ')} disconnected. The game keeps going without them.`
+      : null
+
+  const screens = { lobby: Lobby, setup: Setup, guess: Play, reveal: Play, result: Result, over: Over }
+  const Screen = screens[view.phase]
+  const props = { view, dispatch: s.dispatch, onReact: s.react, code, onLeave: leave }
 
   return (
     <div className="app">
-      <Scorebar view={view} onLeave={leave} />
-      {offline && (
-        <div className="offline-banner">
-          {meOffline ? 'Reconnecting…' : `${view.opp.name} disconnected. Waiting for them to come back…`}
-        </div>
-      )}
-      {Screen && <Screen view={view} dispatch={s.dispatch} isHost={role === 'host'} />}
+      {view.phase !== 'lobby' && <Scorebar view={view} onLeave={leave} />}
+      {banner && <div className="offline-banner">{banner}</div>}
+      {Screen && <Screen {...props} />}
+      <FloatingReactions reactions={s.reactions} />
     </div>
   )
 }

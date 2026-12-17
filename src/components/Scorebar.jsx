@@ -1,30 +1,24 @@
+/** Top bar: leave button, round, and everyone's score as chips (you first). */
 export function Scorebar({ view, onLeave }) {
-  const { me, opp, round, targetScore } = view
+  const { round, settings, players } = view
+  const roundLabel = settings.mode === 'duel' ? `Round ${round} · first to ${settings.length}` : `Round ${round} of ${settings.length}`
+  const sorted = [...players].sort((a, b) => (b.isMe ? 1 : 0) - (a.isMe ? 1 : 0) || b.score - a.score)
   return (
     <header className="scorebar">
       <button className="icon-btn" onClick={onLeave} aria-label="Leave game">
         ✕
       </button>
-      <div className="score me">
-        <span className="name">{me.name}</span>
-        <span className="pts">{me.score}</span>
-        <span className="bar">
-          <i style={{ width: `${Math.min(100, (me.score / targetScore) * 100)}%` }} />
-        </span>
-      </div>
-      <div className="round">
-        <small>Round</small>
-        {round}
-      </div>
-      <div className="score opp">
-        <span className="name">
-          {opp.name}
-          {!opp.connected && <em className="offline"> · offline</em>}
-        </span>
-        <span className="pts">{opp.score}</span>
-        <span className="bar">
-          <i style={{ width: `${Math.min(100, (opp.score / targetScore) * 100)}%` }} />
-        </span>
+      <div className="scorebar-main">
+        <div className="round-label">
+          {view.modeName} · {roundLabel}
+        </div>
+        <div className="score-chips">
+          {sorted.map((p) => (
+            <span key={p.id} className={`score-chip ${p.isMe ? 'me' : ''} ${p.connected ? '' : 'offline'}`}>
+              {p.isMe ? 'You' : p.name} <b>{p.score}</b>
+            </span>
+          ))}
+        </div>
       </div>
     </header>
   )

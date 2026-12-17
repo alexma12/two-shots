@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { haptic } from '../haptics'
 
 const ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM']
 const RANK = { miss: 1, near: 2, hit: 3 }
@@ -31,7 +32,7 @@ export function Keyboard({ onKey, onBack, onEnter, statuses = {}, disabled, ente
   }, [disabled, onKey, onBack, onEnter])
 
   const tap = (fn) => () => {
-    navigator.vibrate?.(8)
+    haptic.tap()
     fn()
   }
 

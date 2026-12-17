@@ -1,76 +1,116 @@
+import { useEffect } from 'react'
 import { Confetti } from '../components/Confetti'
+import { ReactionBar } from '../components/Reactions'
+import { haptic } from '../haptics'
 
-function Outcome({ label, res, word, isWinner }) {
+const MEDALS = ['🥇', '🥈', '🥉']
+
+function Standings({ players }) {
+  const sorted = [...players].sort((a, b) => b.score - a.score)
   return (
-    <div className={`outcome ${isWinner ? 'good' : ''}`}>
-      <div className="outcome-top">
-        <span className="who">{label}</span>
-        <span className="delta">{res.solved ? res.attempts : '—'}</span>
-      </div>
-      <p className="answer">
-        Word was <b>{word}</b>
-      </p>
-      <p className="how">
-        {res.solved ? `Solved in ${res.attempts} ${res.attempts === 1 ? 'guess' : 'guesses'}` : 'Gave up 🏳️'}
-      </p>
-      {isWinner && <div className="stamp">WINNER!</div>}
+    <div className="card standings">
+      {sorted.map((p, i) => (
+        <div key={p.id} className={`standing ${p.isMe ? 'me' : ''}`}>
+          <span className="place">{MEDALS[i] || `${i + 1}.`}</span>
+          <span className="pname">
+            {p.name}
+            {p.isMe && <em> (you)</em>}
+          </span>
+          <b>{p.score}</b>
+        </div>
+      ))}
     </div>
   )
 }
 
-export function Result({ view, dispatch }) {
-  const { roundResult: rr, me, opp, myTarget, oppTarget } = view
+function waitingText(view) {
+  const names = view.players.filter((p) => !p.ready && p.connected && !p.isMe).map((p) => p.name)
+  return `Waiting for ${names.join(', ') || 'everyone'}…`
+}
+
+export function Result({ view, dispatch, onReact }) {
+  const rr = view.roundResult
+  const iWon = rr.winners.includes(view.myId)
+  const duel = view.settings.mode === 'duel'
+  const words = [...new Set(rr.ranking.map((r) => r.word))]
+
+  useEffect(() => {
+    if (iWon) haptic.success()
+  }, [iWon])
+
   return (
     <main className="screen result">
-      {rr.winner === 'me' && <Confetti count={60} />}
-      <h2 className="title">
-        Round {view.round} · {rr.winner === 'me' ? 'You win!' : rr.winner === 'opp' ? `${opp.name} wins` : 'Tie!'}
-      </h2>
-      <Outcome label="You" res={rr.me} word={myTarget.word} isWinner={rr.winner === 'me'} />
-      <Outcome label={opp.name} res={rr.opp} word={oppTarget.word} isWinner={rr.winner === 'opp'} />
+      {iWon && <Confetti count={60} />}
+      <h2 className="title">Round {view.round}</h2>
+      {!duel && (
+        <p className="answer-line">
+          The word was <b>{words.join(' / ')}</b>
+        </p>
+      )}
 
-      <div className="card totals">
-        <div>
-          <span className="muted small">You</span>
-          <b>{me.score}</b>
-        </div>
-        <span className="muted">first to {view.targetScore}</span>
-        <div>
-          <span className="muted small">{opp.name}</span>
-          <b>{opp.score}</b>
-        </div>
+      <div className="ranking">
+        {rr.ranking.map((r, i) => (
+          <div key={r.id} className={`outcome ${r.points > 0 ? 'good' : ''}`}>
+            <div className="outcome-top">
+              <span className="who">
+                {r.solved && !duel ? `${MEDALS[i] || ''} ` : ''}
+                {r.isMe ? 'You' : r.name}
+              </span>
+              <span className="delta">{r.points ? `+${r.points}` : '+0'}</span>
+            </div>
+            {duel && (
+              <p className="answer">
+                Word was <b>{r.word}</b>
+              </p>
+            )}
+            <p className="how">
+              {r.solved ? `Solved in ${r.attempts} ${r.attempts === 1 ? 'guess' : 'guesses'}` : r.gaveUp ? 'Gave up 🏳️' : 'Didn’t solve it'}
+            </p>
+          </div>
+        ))}
+        {rr.master && (
+          <div className={`outcome ${rr.masterPoints ? 'good' : ''}`}>
+            <div className="outcome-top">
+              <span className="who">👑 {rr.master === view.myId ? 'You' : rr.masterName}</span>
+              <span className="delta">+{rr.masterPoints}</span>
+            </div>
+            <p className="how">
+              {rr.masterPoints ? 'Hard but fair: some solved it, some didn’t' : 'Word master scores only if some, but not all, solve it'}
+            </p>
+          </div>
+        )}
       </div>
 
+      <Standings players={view.players} />
+
       <button className="btn primary big sticky-bottom" disabled={view.meReady} onClick={() => dispatch({ type: 'ready' })}>
-        {view.meReady ? `Waiting for ${opp.name}…` : 'Next round →'}
+        {view.meReady ? waitingText(view) : 'Next round →'}
       </button>
-      {view.oppReady && !view.meReady && <p className="muted small center-text">{opp.name} is ready</p>}
+      <ReactionBar onReact={onReact} />
     </main>
   )
 }
 
-export function Over({ view, dispatch }) {
-  const won = view.me.score > view.opp.score
+export function Over({ view, dispatch, onReact }) {
+  const sorted = [...view.players].sort((a, b) => b.score - a.score)
+  const top = sorted[0]?.score
+  const winners = sorted.filter((p) => p.score === top)
+  const won = winners.some((p) => p.isMe)
+
+  useEffect(() => {
+    if (won) haptic.success()
+  }, [won])
+
   return (
     <main className="screen center over">
       {won && <Confetti count={120} />}
-      <div className="big-emoji pop">{won ? '🏆' : '🥈'}</div>
-      <h1>{won ? 'You win!' : `${view.opp.name} wins!`}</h1>
-      <p className="muted">{won ? 'Champion of words.' : 'So close. Rematch?'}</p>
-      <div className="card totals">
-        <div>
-          <span className="muted small">You</span>
-          <b>{view.me.score}</b>
-        </div>
-        <span className="muted">final</span>
-        <div>
-          <span className="muted small">{view.opp.name}</span>
-          <b>{view.opp.score}</b>
-        </div>
-      </div>
+      <div className="big-emoji pop">{won ? '🏆' : '🎉'}</div>
+      <h1>{won ? (winners.length > 1 ? 'Tie for the win!' : 'You win!') : `${winners.map((p) => p.name).join(' & ')} wins!`}</h1>
+      <Standings players={view.players} />
       <button className="btn primary big" disabled={view.meReady} onClick={() => dispatch({ type: 'ready' })}>
-        {view.meReady ? `Waiting for ${view.opp.name}…` : 'Rematch 🔁'}
+        {view.meReady ? waitingText(view) : 'Back to lobby 🔁'}
       </button>
+      <ReactionBar onReact={onReact} />
     </main>
   )
 }

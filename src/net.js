@@ -49,13 +49,15 @@ function onVisible(fn) {
 
 /**
  * Start hosting. Pass `code` to re-open an existing room (resume after reload).
- * Callbacks: onReady(code), onGuestMessage(msg), onGuestStatus(connected),
+ * Any number of guests can connect; each connection gets a `key`.
+ * Callbacks: onReady(code), onGuestMessage(key, msg), onGuestStatus(key, connected),
  *            onStatus('connecting' | 'connected' | 'reconnecting'), onError(text)
- * Returns { send(msg), destroy() }.
+ * Returns { send(key, msg), broadcast(msg), close(key), destroy() }.
  */
 export function hostRoom({ code: fixedCode, onReady, onGuestMessage, onGuestStatus, onStatus, onError }) {
   let peer
-  let conn = null
+  const conns = new Map() // key -> DataConnection
+  let nextKey = 1
   let destroyed = false
   let established = false // room has been open at least once
   let code = fixedCode || randomCode()
@@ -90,13 +92,17 @@ export function hostRoom({ code: fixedCode, onReady, onGuestMessage, onGuestStat
       onStatus('connected')
     })
     p.on('connection', (c) => {
-      // A newer connection replaces an older one (lets the guest rejoin).
-      if (conn && conn !== c) conn.close()
-      conn = c
-      c.on('open', () => conn === c && onGuestStatus(true))
-      c.on('data', (msg) => conn === c && onGuestMessage(msg))
-      c.on('close', () => conn === c && onGuestStatus(false))
-      c.on('error', () => conn === c && onGuestStatus(false))
+      const key = `c${nextKey++}`
+      conns.set(key, c)
+      c.on('open', () => conns.get(key) === c && onGuestStatus(key, true))
+      c.on('data', (msg) => conns.get(key) === c && onGuestMessage(key, msg))
+      const gone = () => {
+        if (conns.get(key) !== c) return
+        conns.delete(key)
+        onGuestStatus(key, false)
+      }
+      c.on('close', gone)
+      c.on('error', gone)
     })
     p.on('disconnected', () => p === peer && !destroyed && heal())
     p.on('error', (err) => {
@@ -125,8 +131,22 @@ export function hostRoom({ code: fixedCode, onReady, onGuestMessage, onGuestStat
   start()
   const stopWatching = onVisible(heal)
 
+  const sendTo = (c, msg) => {
+    if (!c?.open) return
+    try {
+      c.send(msg)
+    } catch {
+      /* connection closing */
+    }
+  }
   return {
-    send: (msg) => conn?.open && conn.send(msg),
+    send: (key, msg) => sendTo(conns.get(key), msg),
+    broadcast: (msg) => conns.forEach((c) => sendTo(c, msg)),
+    close: (key) => {
+      const c = conns.get(key)
+      conns.delete(key)
+      c?.close()
+    },
     destroy: () => {
       destroyed = true
       clearTimeout(retryTimer)

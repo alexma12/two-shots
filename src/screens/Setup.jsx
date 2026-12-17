@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { WordPreview } from '../components/Board'
 import { MAX_LETTERS, lettersOf, normalizeWord } from '../game'
 import { checkWord } from '../dictionary'
-import { SettingsCard, settingsSummary } from '../components/Settings'
+import { settingsSummary } from '../components/Settings'
+import { ReactionBar } from '../components/Reactions'
 
 const CATEGORIES = ['🍕 Food', '🐾 Animals', '🎬 Movies', '🌍 Places', '⭐ Celebs', '🏠 Our place', '💞 Us', '🎲 Anything']
 
-export function Setup({ view, dispatch, isHost }) {
+export function Setup({ view, dispatch, onReact }) {
   const [category, setCategory] = useState('')
   const [word, setWord] = useState('')
   const clean = normalizeWord(word)
@@ -25,21 +26,23 @@ export function Setup({ view, dispatch, isHost }) {
   }
   const showWarning = notFound && notFound === clean
 
-  if (view.meSetSecret) {
+  // Not picking a word right now: either already locked in, or someone else is picking.
+  if (!view.mustSetWord) {
+    const waiting = view.waitingOn.join(' & ')
+    const isMasterRound = view.settings.mode === 'master'
     return (
       <main className="screen center">
         <div className="card waiting-card">
-          <div className="big-emoji bob">🤫</div>
-          <h2>Word locked in</h2>
-          <p className="muted">
-            {view.oppSetSecret ? 'Starting…' : `Waiting for ${view.opp.name} to pick yours`}
-          </p>
+          <div className="big-emoji bob">{view.mySecret ? '🤫' : '🧐'}</div>
+          <h2>{view.mySecret ? 'Word locked in' : isMasterRound ? `${view.master?.name} is the word master` : 'Get ready'}</h2>
+          <p className="muted">{waiting ? `Waiting for ${waiting} to pick a word…` : 'Starting…'}</p>
           <span className="dots">
             <i />
             <i />
             <i />
           </span>
         </div>
+        <ReactionBar onReact={onReact} />
       </main>
     )
   }
@@ -47,21 +50,23 @@ export function Setup({ view, dispatch, isHost }) {
   return (
     <main className="screen setup">
       <h2 className="title">
-        Pick a word for <span className="accent">{view.opp.name}</span>
+        {view.settings.mode === 'master' ? (
+          <>
+            👑 You’re the <span className="accent">word master</span>
+          </>
+        ) : (
+          <>
+            Pick a word for <span className="accent">{view.setFor}</span>
+          </>
+        )}
       </h2>
       <p className="muted small">
-        You both guess until you get it. Fewest guesses wins the round.
+        {view.settings.mode === 'master'
+          ? 'Everyone else races to solve it. You score if some, but not all, of them get it.'
+          : 'You both guess until you get it. Fewest guesses wins the round.'}
         <br />
         <b>{settingsSummary(view.settings)}</b>
-        {view.oppSetSecret && <> · <b>{view.opp.name} is ready</b> ✅</>}
       </p>
-
-      {isHost && view.round === 1 && (
-        <details className="settings-details">
-          <summary>Game settings</summary>
-          <SettingsCard settings={view.settings} dispatch={dispatch} />
-        </details>
-      )}
 
       <div className="card">
         <span className="label">Category</span>
