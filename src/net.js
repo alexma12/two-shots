@@ -12,7 +12,12 @@ import Peer from 'peerjs'
 const PREFIX = 'twoshots-room-'
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ' // no I/O to avoid confusion
 const RETRY_MS = 2500
-const CONNECT_TIMEOUT_MS = 9000
+// A healthy join opens in well under a second, but roughly 1 in 8 attempts
+// silently stalls in PeerJS signaling; starting a fresh attempt fixes it.
+const CONNECT_TIMEOUT_MS = 5000
+// Before the first successful join, give up (and show an error) only after
+// this many failed attempts, so one hiccup never looks like a failure.
+const JOIN_ATTEMPTS = 4
 
 export const randomCode = () =>
   Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('')
@@ -144,6 +149,7 @@ export function joinRoom(code, { hello, onMessage, onStatus, onError, rejoin = f
   let conn = null
   let destroyed = false
   let everConnected = rejoin
+  let failures = 0
   let retryTimer = null
 
   const scheduleRetry = () => {
@@ -195,19 +201,16 @@ export function joinRoom(code, { hello, onMessage, onStatus, onError, rejoin = f
     p.on('disconnected', () => p === peer && !destroyed && heal())
     p.on('error', (err) => {
       if (p !== peer || destroyed) return
-      if (err.type === 'peer-unavailable') {
-        if (everConnected) {
-          // Host's phone is briefly away (backgrounded); keep trying.
-          onStatus('reconnecting')
-          scheduleRetry()
-        } else {
-          onError(`No game found with code ${code.toUpperCase()}.`)
-        }
-        return
-      }
       if (err.type === 'browser-incompatible') return onError(friendlyError(err))
-      if (!everConnected) return onError(friendlyError(err))
-      onStatus('reconnecting')
+      // The server takes ~6s to report a missing room, so confirm "no such room" twice, not 4 times.
+      const limit = err.type === 'peer-unavailable' ? 2 : JOIN_ATTEMPTS
+      if (!everConnected && ++failures >= limit) {
+        return onError(
+          err.type === 'peer-unavailable' ? `No game found with code ${code.toUpperCase()}.` : friendlyError(err),
+        )
+      }
+      // Transient (server hiccup, host briefly backgrounded): quietly try again.
+      onStatus(everConnected ? 'reconnecting' : 'connecting')
       scheduleRetry()
     })
   }
