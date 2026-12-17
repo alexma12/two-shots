@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export function Home({ onHost, onJoin, error, initialCode }) {
+export function Home({ onHost, onJoin, onResume, saved, error, initialCode }) {
   const [name, setName] = useState(() => localStorage.getItem('twoshots-name') || '')
   const [code, setCode] = useState(initialCode || '')
   const [mode, setMode] = useState(initialCode ? 'join' : null)
@@ -22,6 +22,12 @@ export function Home({ onHost, onJoin, error, initialCode }) {
         </h1>
         <p className="tagline">Pick a word for each other. Fewest guesses wins. 🎯</p>
       </div>
+
+      {saved && (
+        <button className="btn primary big resume" onClick={onResume}>
+          {saved.role === 'host' ? `Resume game ${saved.code}` : `Rejoin game ${saved.code}`} ↩
+        </button>
+      )}
 
       <div className="card">
         <label className="field">

@@ -2,6 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { apply, initialState, viewFor } from './game'
 import { hostRoom, joinRoom } from './net'
 
+// The game is saved on the phone so that if the browser reloads a
+// backgrounded tab, you can pick up where you left off.
+const SAVE_KEY = 'twoshots-session'
+const SAVE_TTL_MS = 6 * 60 * 60 * 1000
+
+export function loadSavedSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY))
+    if (s && Date.now() - s.savedAt < SAVE_TTL_MS && s.code) return s
+  } catch {
+    /* ignore */
+  }
+  return null
+}
+const saveSession = (s) => localStorage.setItem(SAVE_KEY, JSON.stringify({ ...s, savedAt: Date.now() }))
+const clearSession = () => localStorage.removeItem(SAVE_KEY)
+
 /**
  * One hook for both roles.
  *  - host: owns the authoritative game state, applies everyone's actions,
@@ -16,10 +33,12 @@ export function useSession() {
   const [status, setStatus] = useState('idle') // idle | connecting | connected | reconnecting
   const [error, setError] = useState(null)
   const link = useRef(null)
+  const guestName = useRef(null)
 
   const reset = useCallback(() => {
     link.current?.destroy()
     link.current = null
+    clearSession()
     setRole(null)
     setCode(null)
     setHostState(null)
@@ -27,54 +46,74 @@ export function useSession() {
     setStatus('idle')
   }, [])
 
-  const host = useCallback((name) => {
-    setError(null)
-    setRole('host')
-    setStatus('connecting')
-    setHostState(initialState(name))
-    link.current = hostRoom({
-      onReady: (c) => {
-        setCode(c)
-        setStatus('connected')
-      },
-      onGuestMessage: (msg) => {
-        if (msg?.t === 'action') setHostState((s) => apply(s, 'guest', msg.action))
-      },
-      onGuestStatus: (connected) => setHostState((s) => apply(s, 'presence', { type: 'presence', connected })),
-      onError: (text) => {
-        setError(text)
-        reset()
-      },
-    })
-  }, [reset])
+  const fail = useCallback(
+    (text) => {
+      setError(text)
+      reset()
+    },
+    [reset],
+  )
 
-  const join = useCallback((roomCode, name) => {
-    setError(null)
-    setRole('guest')
-    setCode(roomCode.toUpperCase())
-    link.current = joinRoom(roomCode, {
-      hello: () => ({ t: 'action', action: { type: 'join', name } }),
-      onMessage: (msg) => {
-        if (msg?.t === 'view') setGuestView(msg.view)
-      },
-      onStatus: setStatus,
-      onError: (text) => {
-        setError(text)
-        reset()
-      },
-    })
-  }, [reset])
+  /** Host a new game, or re-open a saved one with `resume = { code, state }`. */
+  const host = useCallback(
+    (name, resume) => {
+      setError(null)
+      setRole('host')
+      setStatus('connecting')
+      setCode(resume?.code || null)
+      setHostState(resume ? apply(resume.state, 'host', { type: 'presence', connected: false }) : initialState(name))
+      link.current = hostRoom({
+        code: resume?.code,
+        onReady: setCode,
+        onStatus: setStatus,
+        onGuestMessage: (msg) => {
+          if (msg?.t === 'action') setHostState((s) => apply(s, 'guest', msg.action))
+        },
+        onGuestStatus: (connected) => setHostState((s) => apply(s, 'host', { type: 'presence', connected })),
+        onError: fail,
+      })
+    },
+    [fail],
+  )
 
-  // Host: push the guest's filtered view whenever state changes.
+  const join = useCallback(
+    (roomCode, name, rejoin = false) => {
+      setError(null)
+      setRole('guest')
+      setStatus('connecting')
+      const c = roomCode.toUpperCase()
+      setCode(c)
+      guestName.current = name
+      saveSession({ role: 'guest', code: c, name })
+      link.current = joinRoom(c, {
+        rejoin,
+        hello: () => ({ t: 'action', action: { type: 'join', name } }),
+        onMessage: (msg) => {
+          if (msg?.t === 'view') setGuestView(msg.view)
+        },
+        onStatus: setStatus,
+        onError: fail,
+      })
+    },
+    [fail],
+  )
+
+  // Host: push the guest's filtered view and save the game whenever state changes.
   useEffect(() => {
-    if (role === 'host' && hostState) link.current?.send({ t: 'view', view: viewFor(hostState, 'guest') })
-  }, [role, hostState])
+    if (role !== 'host' || !hostState) return
+    link.current?.send({ t: 'view', view: viewFor(hostState, 'guest') })
+    if (code) saveSession({ role: 'host', code, state: hostState })
+  }, [role, hostState, code])
 
   // Keep the screen awake during a game (where supported).
   useEffect(() => {
     if (!role || !('wakeLock' in navigator)) return
     let lock
-    const grab = () => navigator.wakeLock.request('screen').then((l) => (lock = l)).catch(() => {})
+    const grab = () =>
+      navigator.wakeLock
+        .request('screen')
+        .then((l) => (lock = l))
+        .catch(() => {})
     grab()
     const onVis = () => document.visibilityState === 'visible' && grab()
     document.addEventListener('visibilitychange', onVis)
@@ -94,7 +133,15 @@ export function useSession() {
     [role],
   )
 
+  /** Resume whatever game was saved on this phone. */
+  const resume = useCallback(() => {
+    const s = loadSavedSession()
+    if (!s) return
+    if (s.role === 'host') host(null, { code: s.code, state: s.state })
+    else join(s.code, s.name, true)
+  }, [host, join])
+
   const view = role === 'host' ? (hostState ? viewFor(hostState, 'host') : null) : guestView
 
-  return { role, code, view, status, error, setError, host, join, leave: reset, dispatch }
+  return { role, code, view, status, error, host, join, resume, leave: reset, dispatch }
 }

@@ -2,54 +2,130 @@
 // The host registers a peer id derived from the room code; the guest
 // connects to it. PeerJS's free cloud server is only used for the
 // introduction — game messages go directly between the phones.
+//
+// Phones pause background tabs, which drops the link to the matchmaking
+// server and often the phone-to-phone link too. Once a game exists those
+// drops are never fatal: we keep retrying, and retry immediately when the
+// tab becomes visible again.
 import Peer from 'peerjs'
 
 const PREFIX = 'twoshots-room-'
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ' // no I/O to avoid confusion
+const RETRY_MS = 2500
+const CONNECT_TIMEOUT_MS = 9000
 
 export const randomCode = () =>
   Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('')
 
+/** Bring a peer back to the matchmaking server if it dropped. Returns false if it must be recreated. */
+function revive(peer) {
+  if (!peer || peer.destroyed) return false
+  if (peer.disconnected) {
+    try {
+      peer.reconnect()
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+function onVisible(fn) {
+  const h = () => document.visibilityState === 'visible' && fn()
+  document.addEventListener('visibilitychange', h)
+  window.addEventListener('online', fn)
+  window.addEventListener('pageshow', fn)
+  return () => {
+    document.removeEventListener('visibilitychange', h)
+    window.removeEventListener('online', fn)
+    window.removeEventListener('pageshow', fn)
+  }
+}
+
 /**
- * Start hosting. Callbacks:
- *  onReady(code), onGuestMessage(msg), onGuestStatus(connected), onError(text)
+ * Start hosting. Pass `code` to re-open an existing room (resume after reload).
+ * Callbacks: onReady(code), onGuestMessage(msg), onGuestStatus(connected),
+ *            onStatus('connecting' | 'connected' | 'reconnecting'), onError(text)
  * Returns { send(msg), destroy() }.
  */
-export function hostRoom({ onReady, onGuestMessage, onGuestStatus, onError }) {
+export function hostRoom({ code: fixedCode, onReady, onGuestMessage, onGuestStatus, onStatus, onError }) {
   let peer
   let conn = null
   let destroyed = false
-  let attempts = 0
+  let established = false // room has been open at least once
+  let code = fixedCode || randomCode()
+  let idAttempts = 0
+  let retryTimer = null
+
+  const scheduleRetry = () => {
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(heal, RETRY_MS)
+  }
+
+  const heal = () => {
+    if (destroyed) return
+    if (peer && !peer.disconnected && !peer.destroyed) return
+    onStatus('reconnecting')
+    if (!revive(peer)) start()
+    scheduleRetry()
+  }
 
   const start = () => {
-    const code = randomCode()
-    peer = new Peer(PREFIX + code)
-    peer.on('open', () => onReady(code))
-    peer.on('connection', (c) => {
+    peer?.destroy()
+    const p = new Peer(PREFIX + code)
+    peer = p
+    p.on('open', () => {
+      if (p !== peer) return
+      clearTimeout(retryTimer)
+      idAttempts = 0
+      if (!established) {
+        established = true
+        onReady(code)
+      }
+      onStatus('connected')
+    })
+    p.on('connection', (c) => {
       // A newer connection replaces an older one (lets the guest rejoin).
       if (conn && conn !== c) conn.close()
       conn = c
-      c.on('open', () => onGuestStatus(true))
+      c.on('open', () => conn === c && onGuestStatus(true))
       c.on('data', (msg) => conn === c && onGuestMessage(msg))
       c.on('close', () => conn === c && onGuestStatus(false))
       c.on('error', () => conn === c && onGuestStatus(false))
     })
-    peer.on('disconnected', () => !destroyed && peer.reconnect())
-    peer.on('error', (err) => {
-      if (err.type === 'unavailable-id' && attempts++ < 5) {
-        peer.destroy()
-        start()
-      } else if (err.type !== 'peer-unavailable') {
-        onError(friendlyError(err))
+    p.on('disconnected', () => p === peer && !destroyed && heal())
+    p.on('error', (err) => {
+      if (p !== peer || destroyed) return
+      if (err.type === 'peer-unavailable') return
+      if (err.type === 'unavailable-id') {
+        if (!established && !fixedCode && idAttempts++ < 5) {
+          code = randomCode() // brand-new room: just pick another code
+          start()
+        } else if (idAttempts++ < 40) {
+          // Our own old session still holds the id for a few seconds; wait it out.
+          onStatus('reconnecting')
+          p.destroy()
+          clearTimeout(retryTimer)
+          retryTimer = setTimeout(start, RETRY_MS)
+        } else {
+          onError(`Room ${code} is no longer available.`)
+        }
+        return
       }
+      if (err.type === 'browser-incompatible') return onError(friendlyError(err))
+      if (!established && !fixedCode) return onError(friendlyError(err))
+      heal()
     })
   }
   start()
+  const stopWatching = onVisible(heal)
 
   return {
     send: (msg) => conn?.open && conn.send(msg),
     destroy: () => {
       destroyed = true
+      clearTimeout(retryTimer)
+      stopWatching()
       peer?.destroy()
     },
   }
@@ -58,23 +134,34 @@ export function hostRoom({ onReady, onGuestMessage, onGuestStatus, onError }) {
 /**
  * Join a room as guest. Callbacks:
  *  onMessage(msg), onStatus('connecting' | 'connected' | 'reconnecting'), onError(text)
- * `hello` is sent every time the connection (re)opens.
+ * `hello` is sent every time the connection (re)opens. Pass `rejoin: true`
+ * when re-entering a game from a previous visit, so a missing host is retried.
  * Returns { send(msg), destroy() }.
  */
-export function joinRoom(code, { hello, onMessage, onStatus, onError }) {
-  const peer = new Peer()
+export function joinRoom(code, { hello, onMessage, onStatus, onError, rejoin = false }) {
+  const target = PREFIX + code.toUpperCase()
+  let peer = null
   let conn = null
   let destroyed = false
-  let everConnected = false
+  let everConnected = rejoin
   let retryTimer = null
 
+  const scheduleRetry = () => {
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(heal, RETRY_MS)
+  }
+
   const connect = () => {
-    if (destroyed) return
+    if (destroyed || !peer || peer.disconnected || peer.destroyed) return
+    if (conn?.open) return
+    conn?.close()
     onStatus(everConnected ? 'reconnecting' : 'connecting')
-    const c = peer.connect(PREFIX + code.toUpperCase(), { reliable: true })
+    const c = peer.connect(target, { reliable: true })
     conn = c
     c.on('open', () => {
+      if (conn !== c) return
       everConnected = true
+      clearTimeout(retryTimer)
       onStatus('connected')
       c.send(hello())
     })
@@ -82,35 +169,58 @@ export function joinRoom(code, { hello, onMessage, onStatus, onError }) {
     const lost = () => {
       if (conn !== c || destroyed) return
       onStatus('reconnecting')
-      clearTimeout(retryTimer)
-      retryTimer = setTimeout(connect, 2000)
+      scheduleRetry()
     }
     c.on('close', lost)
     c.on('error', lost)
+    // A connection attempt can hang silently; retry if it hasn't opened.
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(heal, CONNECT_TIMEOUT_MS)
   }
 
-  peer.on('open', connect)
-  peer.on('disconnected', () => !destroyed && peer.reconnect())
-  peer.on('error', (err) => {
-    if (err.type === 'peer-unavailable') {
-      if (everConnected) {
-        // Host is briefly away; keep trying.
-        clearTimeout(retryTimer)
-        retryTimer = setTimeout(connect, 2000)
-      } else {
-        onError(`No game found with code ${code.toUpperCase()}.`)
+  // Make sure we're registered with the matchmaker, then (re)connect.
+  const heal = () => {
+    if (destroyed) return
+    if (conn?.open) return
+    if (peer && !peer.destroyed && !peer.disconnected) return connect() // sets its own timeout
+    if (!peer || peer.destroyed || !revive(peer)) start()
+    scheduleRetry()
+  }
+
+  const start = () => {
+    peer?.destroy()
+    const p = new Peer()
+    peer = p
+    p.on('open', () => p === peer && connect())
+    p.on('disconnected', () => p === peer && !destroyed && heal())
+    p.on('error', (err) => {
+      if (p !== peer || destroyed) return
+      if (err.type === 'peer-unavailable') {
+        if (everConnected) {
+          // Host's phone is briefly away (backgrounded); keep trying.
+          onStatus('reconnecting')
+          scheduleRetry()
+        } else {
+          onError(`No game found with code ${code.toUpperCase()}.`)
+        }
+        return
       }
-    } else {
-      onError(friendlyError(err))
-    }
-  })
+      if (err.type === 'browser-incompatible') return onError(friendlyError(err))
+      if (!everConnected) return onError(friendlyError(err))
+      onStatus('reconnecting')
+      scheduleRetry()
+    })
+  }
+  start()
+  const stopWatching = onVisible(heal)
 
   return {
     send: (msg) => conn?.open && conn.send(msg),
     destroy: () => {
       destroyed = true
       clearTimeout(retryTimer)
-      peer.destroy()
+      stopWatching()
+      peer?.destroy()
     },
   }
 }

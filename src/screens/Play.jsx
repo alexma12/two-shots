@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Board } from '../components/Board'
 import { Keyboard, letterStatus } from '../components/Keyboard'
+import { Confetti } from '../components/Confetti'
 
 const plural = (n) => `${n} ${n === 1 ? 'guess' : 'guesses'}`
 
@@ -43,8 +44,12 @@ export function Play({ view, dispatch }) {
         ? 'Locked in 🔒'
         : 'Thinking…'
 
+  const justSolved = view.meSolved && myGuesses.length === shot
+
   return (
     <main className="screen play">
+      {justSolved && <Confetti />}
+
       <div className="shot-pill">
         <span>Guess #{phase === 'guess' && !meDone ? myGuesses.length + 1 : myGuesses.length}</span>
       </div>
@@ -86,6 +91,11 @@ export function Play({ view, dispatch }) {
         )}
         {phase === 'guess' && !canType && (
           <div className="wait-banner">
+            <span className="dots">
+              <i />
+              <i />
+              <i />
+            </span>
             {meDone ? `Watching ${opp.name} guess…` : `Locked in. Waiting for ${opp.name}…`}
           </div>
         )}

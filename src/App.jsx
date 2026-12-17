@@ -1,4 +1,4 @@
-import { useSession } from './useSession'
+import { loadSavedSession, useSession } from './useSession'
 import { Home } from './screens/Home'
 import { Lobby } from './screens/Lobby'
 import { Setup } from './screens/Setup'
@@ -20,7 +20,16 @@ export default function App() {
   }
 
   if (!role) {
-    return <Home onHost={s.host} onJoin={s.join} error={s.error} initialCode={initialCode} />
+    return (
+      <Home
+        onHost={s.host}
+        onJoin={s.join}
+        onResume={s.resume}
+        saved={loadSavedSession()}
+        error={s.error}
+        initialCode={initialCode}
+      />
+    )
   }
 
   if (role === 'host' && view?.phase === 'lobby') return <Lobby code={code} onLeave={leave} />
@@ -29,8 +38,13 @@ export default function App() {
     return (
       <main className="screen center">
         <div className="card waiting-card">
-          <div className="big-emoji">🎯</div>
+          <div className="big-emoji bob">🎯</div>
           <h2>{status === 'reconnecting' ? 'Reconnecting…' : `Joining ${code}…`}</h2>
+          <span className="dots">
+            <i />
+            <i />
+            <i />
+          </span>
           <button className="btn link" onClick={leave}>
             Cancel
           </button>
@@ -41,14 +55,15 @@ export default function App() {
 
   const screens = { setup: Setup, guess: Play, reveal: Play, result: Result, over: Over }
   const Screen = screens[view.phase]
-  const offline = role === 'guest' ? status !== 'connected' : !view.opp.connected
+  const meOffline = status === 'reconnecting'
+  const offline = meOffline || (role === 'host' && !view.opp.connected)
 
   return (
     <div className="app">
       <Scorebar view={view} onLeave={leave} />
       {offline && (
         <div className="offline-banner">
-          {role === 'guest' ? 'Lost connection, reconnecting…' : `${view.opp.name} disconnected. Waiting for them…`}
+          {meOffline ? 'Reconnecting…' : `${view.opp.name} disconnected. Waiting for them to come back…`}
         </div>
       )}
       {Screen && <Screen view={view} dispatch={s.dispatch} />}

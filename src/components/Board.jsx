@@ -1,7 +1,9 @@
-// A board of `shots` rows laid out to match the secret word's pattern
-// (spaces become small gaps).
+import { useRef } from 'react'
 
-function Row({ pattern, letters = '', fb, state, hidden }) {
+// A board of `shots` rows laid out to match the secret word's pattern
+// (spaces become small gaps). Rows can be revealed with a flip animation.
+
+function Row({ pattern, letters = '', fb, state, animate, hidden }) {
   let li = 0
   const cells = pattern.split('').map((ch, i) => {
     if (ch === ' ') return <span key={i} className="gap" />
@@ -13,8 +15,9 @@ function Row({ pattern, letters = '', fb, state, hidden }) {
     else if (letter) cls.push('filled')
     if (state === 'locked') cls.push('locked')
     if (hidden) cls.push('mystery')
+    if (animate && result) cls.push('flip')
     return (
-      <span key={i} className={cls.join(' ')}>
+      <span key={i} className={cls.join(' ')} style={animate ? { animationDelay: `${idx * 110}ms` } : undefined}>
         {hidden ? '?' : letter}
       </span>
     )
@@ -23,12 +26,13 @@ function Row({ pattern, letters = '', fb, state, hidden }) {
 }
 
 /**
- * rows: revealed guesses [{letters, fb}]
+ * rows: revealed guesses [{letters, fb}] — rows that appear after mount flip in.
  * current: letters being typed (or locked) for the next row, or null
  * currentState: 'typing' | 'locked' | 'hidden-locked'
  * minRows: empty rows to show so a fresh board doesn't look bare
  */
 export function Board({ pattern, rows, current, currentState = 'typing', minRows = 1, size = 'lg' }) {
+  const seen = useRef(rows.length)
   const letterCount = pattern.replace(/ /g, '').length
   const spaces = pattern.length - letterCount
   const cols = letterCount + spaces * 0.35
@@ -37,7 +41,7 @@ export function Board({ pattern, rows, current, currentState = 'typing', minRows
   return (
     <div className={`board ${size}`} style={{ '--cols': cols }}>
       {rows.map((r, i) => (
-        <Row key={`r${i}`} pattern={pattern} letters={r.letters} fb={r.fb} />
+        <Row key={`r${i}`} pattern={pattern} letters={r.letters} fb={r.fb} animate={i >= seen.current} />
       ))}
       {current != null && (
         <Row
