@@ -89,7 +89,10 @@ export function useSession() {
         rejoin,
         hello: () => ({ t: 'action', action: { type: 'join', name } }),
         onMessage: (msg) => {
-          if (msg?.t === 'view') setGuestView(msg.view)
+          if (msg?.t !== 'view') return
+          const v = msg.view
+          // Convert the host's deadline to this phone's clock (the phones' clocks can differ).
+          setGuestView({ ...v, deadlineAt: v.deadline ? Date.now() + (v.deadline - v.hostNow) : null })
         },
         onStatus: setStatus,
         onError: fail,
@@ -104,6 +107,21 @@ export function useSession() {
     link.current?.send({ t: 'view', view: viewFor(hostState, 'guest') })
     if (code) saveSession({ role: 'host', code, state: hostState })
   }, [role, hostState, code])
+
+  // Host: enforce the guess timer. Fires at the deadline, and again whenever
+  // the tab comes back (background tabs delay timers).
+  const deadline = role === 'host' && hostState?.phase === 'guess' ? hostState.deadline : null
+  useEffect(() => {
+    if (!deadline) return
+    const tick = () => setHostState((s) => apply(s, 'host', { type: 'tick' }))
+    const t = setTimeout(tick, Math.max(0, deadline - Date.now()) + 50)
+    const onVis = () => document.visibilityState === 'visible' && tick()
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [deadline])
 
   // Keep the screen awake during a game (where supported).
   useEffect(() => {
@@ -141,7 +159,8 @@ export function useSession() {
     else join(s.code, s.name, true)
   }, [host, join])
 
-  const view = role === 'host' ? (hostState ? viewFor(hostState, 'host') : null) : guestView
+  const hostView = role === 'host' && hostState ? viewFor(hostState, 'host') : null
+  const view = hostView ? { ...hostView, deadlineAt: hostView.deadline } : guestView
 
   return { role, code, view, status, error, host, join, resume, leave: reset, dispatch }
 }

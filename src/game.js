@@ -2,7 +2,12 @@
 // `apply`; each player only ever receives `viewFor(state, who)`, so secret
 // words never reach the phone that is guessing them.
 
-export const TARGET_SCORE = 5 // round wins needed to win the game
+// Host-chosen settings. timer = seconds per guess (0 = no timer); target = round wins to take the game.
+export const DEFAULT_SETTINGS = { timer: 120, target: 5 }
+export const TIMER_OPTIONS = [0, 60, 120, 180, 300]
+export const TARGET_OPTIONS = [3, 5, 7]
+const TIMEOUT = '__timeout__' // pending marker for a guess that ran out of time
+const settingsOf = (state) => ({ ...DEFAULT_SETTINGS, ...state.settings })
 export const MAX_LETTERS = 16
 
 export const opp = (who) => (who === 'host' ? 'guest' : 'host')
@@ -52,13 +57,21 @@ const emptyRound = () => ({
   gaveUp: { host: false, guest: false },
   ready: { host: false, guest: false },
   roundResult: null,
+  deadline: null, // host-clock ms when the current guess must be locked in
 })
 
-export function initialState(hostName) {
+/** Deadline for a new guess turn, or null when the timer is off. */
+const newDeadline = (state) => {
+  const t = settingsOf(state).timer
+  return t ? Date.now() + t * 1000 : null
+}
+
+export function initialState(hostName, settings = DEFAULT_SETTINGS) {
   return {
     ...emptyRound(),
     phase: 'lobby',
     round: 1,
+    settings: { ...DEFAULT_SETTINGS, ...settings },
     players: {
       host: { name: hostName || 'Host', score: 0, connected: true },
       guest: { name: 'Guest', score: 0, connected: false },
@@ -80,6 +93,11 @@ function maybeReveal(state) {
     const pend = state.pending[who]
     if (pend == null) continue
     revealedAny = true
+    if (pend === TIMEOUT) {
+      // Ran out of time: the guess is used up and gives no clues.
+      guesses[who] = [...guesses[who], { letters: '', fb: [], correct: false, timedOut: true }]
+      continue
+    }
     const answer = lettersOf(state.secrets[opp(who)].word)
     guesses[who] = [...guesses[who], { letters: pend, fb: scoreGuess(pend, answer), correct: pend === answer }]
   }
@@ -90,8 +108,10 @@ function maybeReveal(state) {
     shot: state.shot + (revealedAny ? 1 : 0),
   }
   // Round ends once both players have solved (or given up).
-  if (BOTH.every((p) => done(next, p))) return { ...next, phase: 'reveal', ready: { host: false, guest: false } }
-  return next
+  if (BOTH.every((p) => done(next, p))) {
+    return { ...next, phase: 'reveal', deadline: null, ready: { host: false, guest: false } }
+  }
+  return { ...next, deadline: newDeadline(next) }
 }
 
 function scoreRound(state) {
@@ -111,11 +131,26 @@ function scoreRound(state) {
   }
 }
 
-const gameOver = (p) => Math.max(p.host.score, p.guest.score) >= TARGET_SCORE
+const gameOver = (state) => Math.max(state.players.host.score, state.players.guest.score) >= settingsOf(state).target
 
 /** Apply an action from `who` ('host' | 'guest'). Invalid actions are ignored. */
 export function apply(state, who, action) {
   switch (action.type) {
+    case 'settings': {
+      // Only the host changes settings, and only before the game starts.
+      if (who !== 'host' || !['lobby', 'setup'].includes(state.phase)) return state
+      const next = { ...settingsOf(state) }
+      if (TIMER_OPTIONS.includes(action.timer)) next.timer = action.timer
+      if (TARGET_OPTIONS.includes(action.target)) next.target = action.target
+      return { ...state, settings: next }
+    }
+    case 'tick': {
+      // Host's clock passed the deadline: everyone still guessing times out.
+      if (state.phase !== 'guess' || !state.deadline || Date.now() < state.deadline) return state
+      const pending = { ...state.pending }
+      for (const p of BOTH) if (!done(state, p) && pending[p] == null) pending[p] = TIMEOUT
+      return maybeReveal({ ...state, pending })
+    }
     case 'join': {
       const players = {
         ...state.players,
@@ -138,7 +173,7 @@ export function apply(state, who, action) {
       // strict: the word is in the dictionary, so guesses must be real words too.
       const secrets = { ...state.secrets, [who]: { word, category, strict: !!action.strict } }
       const next = { ...state, secrets }
-      return secrets.host && secrets.guest ? { ...next, phase: 'guess', shot: 0 } : next
+      return secrets.host && secrets.guest ? { ...next, phase: 'guess', shot: 0, deadline: newDeadline(next) } : next
     }
     case 'lockGuess': {
       if (state.phase !== 'guess' || done(state, who) || state.pending[who] != null) return state
@@ -161,7 +196,7 @@ export function apply(state, who, action) {
       if (!(ready.host && ready.guest)) return { ...state, ready }
       if (state.phase === 'reveal') return scoreRound(state)
       if (state.phase === 'result') {
-        if (gameOver(state.players)) return { ...state, phase: 'over', ready: { host: false, guest: false } }
+        if (gameOver(state)) return { ...state, phase: 'over', ready: { host: false, guest: false } }
         return { ...state, ...emptyRound(), round: state.round + 1 }
       }
       // phase === 'over' -> rematch
@@ -191,7 +226,10 @@ export function viewFor(state, me) {
     phase: state.phase,
     round: state.round,
     shot: state.shot,
-    targetScore: TARGET_SCORE,
+    targetScore: settingsOf(state).target,
+    settings: settingsOf(state),
+    deadline: state.phase === 'guess' ? state.deadline : null,
+    hostNow: Date.now(), // lets the guest convert the host's deadline to its own clock
     me: state.players[me],
     opp: state.players[them],
     myTarget: myTargetSecret

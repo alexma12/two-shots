@@ -40,8 +40,8 @@ export function Keyboard({ onKey, onBack, onEnter, statuses = {}, disabled, ente
       {ROWS.map((row, r) => (
         <div className="krow" key={r}>
           {r === 2 && (
-            <button className="key wide" onClick={tap(onBack)} aria-label="Delete">
-              ⌫
+            <button className={`key wide enter ${canEnter ? 'ready' : ''}`} onClick={tap(onEnter)}>
+              {enterLabel}
             </button>
           )}
           {row.split('').map((ch) => (
@@ -50,8 +50,8 @@ export function Keyboard({ onKey, onBack, onEnter, statuses = {}, disabled, ente
             </button>
           ))}
           {r === 2 && (
-            <button className={`key wide enter ${canEnter ? 'ready' : ''}`} onClick={tap(onEnter)}>
-              {enterLabel}
+            <button className="key wide" onClick={tap(onBack)} aria-label="Delete">
+              ⌫
             </button>
           )}
         </div>

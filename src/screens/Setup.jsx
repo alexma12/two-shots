@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { WordPreview } from '../components/Board'
 import { MAX_LETTERS, lettersOf, normalizeWord } from '../game'
 import { checkWord } from '../dictionary'
+import { SettingsCard, settingsSummary } from '../components/Settings'
 
 const CATEGORIES = ['🍕 Food', '🐾 Animals', '🎬 Movies', '🌍 Places', '⭐ Celebs', '🏠 Our place', '💞 Us', '🎲 Anything']
 
-export function Setup({ view, dispatch }) {
+export function Setup({ view, dispatch, isHost }) {
   const [category, setCategory] = useState('')
   const [word, setWord] = useState('')
   const clean = normalizeWord(word)
@@ -50,8 +51,17 @@ export function Setup({ view, dispatch }) {
       </h2>
       <p className="muted small">
         You both guess until you get it. Fewest guesses wins the round.
+        <br />
+        <b>{settingsSummary(view.settings)}</b>
         {view.oppSetSecret && <> · <b>{view.opp.name} is ready</b> ✅</>}
       </p>
+
+      {isHost && view.round === 1 && (
+        <details className="settings-details">
+          <summary>Game settings</summary>
+          <SettingsCard settings={view.settings} dispatch={dispatch} />
+        </details>
+      )}
 
       <div className="card">
         <span className="label">Category</span>

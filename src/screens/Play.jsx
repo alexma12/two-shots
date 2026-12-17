@@ -3,6 +3,7 @@ import { Board } from '../components/Board'
 import { Keyboard, letterStatus } from '../components/Keyboard'
 import { Confetti } from '../components/Confetti'
 import { checkWord, withSpaces } from '../dictionary'
+import { Countdown } from '../components/Settings'
 
 const plural = (n) => `${n} ${n === 1 ? 'guess' : 'guesses'}`
 
@@ -79,6 +80,7 @@ export function Play({ view, dispatch }) {
 
       <div className="shot-pill">
         <span>Guess #{phase === 'guess' && !meDone ? myGuesses.length + 1 : myGuesses.length}</span>
+        {phase === 'guess' && view.deadlineAt && <Countdown deadlineAt={view.deadlineAt} />}
       </div>
 
       <section className="card board-card">

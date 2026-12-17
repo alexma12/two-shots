@@ -951,3 +951,76 @@ input::placeholder {
   flex: 1;
   padding: 14px;
 }
+
+/* ---------- settings & timer ---------- */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.segmented button {
+  flex: 1;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 4px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.segmented button.on {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: var(--text);
+}
+.settings-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 4px 2px 8px;
+}
+.countdown-chip {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text);
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+}
+.countdown-chip.warn {
+  color: var(--near);
+}
+.countdown-chip.urgent {
+  color: #fb7185;
+  animation: tick 1s ease-in-out infinite;
+}
+@keyframes tick {
+  50% {
+    opacity: 0.45;
+  }
+}
+.timedout-wrap {
+  position: relative;
+  opacity: 0.55;
+}
+.timedout-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #fecdd3;
+}
+.board.sm .timedout-label {
+  font-size: 0.75rem;
+}

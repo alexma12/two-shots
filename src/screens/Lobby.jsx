@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import { SettingsCard } from '../components/Settings'
 
-export function Lobby({ code, onLeave }) {
+export function Lobby({ code, onLeave, view, dispatch }) {
   const [qr, setQr] = useState(null)
   const [copied, setCopied] = useState(false)
   const url = code ? `${location.origin}${location.pathname}?room=${code}` : ''
@@ -53,6 +54,7 @@ export function Lobby({ code, onLeave }) {
           {copied ? 'Link copied ✓' : 'Share invite link'}
         </button>
       </div>
+      <SettingsCard settings={view.settings} dispatch={dispatch} />
       <p className="waiting">
         <span className="dots">
           <i />

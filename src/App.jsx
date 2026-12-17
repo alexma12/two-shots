@@ -32,7 +32,7 @@ export default function App() {
     )
   }
 
-  if (role === 'host' && view?.phase === 'lobby') return <Lobby code={code} onLeave={leave} />
+  if (role === 'host' && view?.phase === 'lobby') return <Lobby code={code} onLeave={leave} view={view} dispatch={s.dispatch} />
 
   if (!view) {
     return (
@@ -66,7 +66,7 @@ export default function App() {
           {meOffline ? 'Reconnecting…' : `${view.opp.name} disconnected. Waiting for them to come back…`}
         </div>
       )}
-      {Screen && <Screen view={view} dispatch={s.dispatch} />}
+      {Screen && <Screen view={view} dispatch={s.dispatch} isHost={role === 'host'} />}
     </div>
   )
 }

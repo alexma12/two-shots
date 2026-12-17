@@ -42,7 +42,14 @@ export function Board({ pattern, rows, current, currentState = 'typing', minRows
   return (
     <div className={`board ${size}`} style={{ '--cols': cols }}>
       {rows.map((r, i) => (
-        <Row key={`r${i}`} pattern={pattern} letters={r.letters} fb={r.fb} animate={i >= seen.current} />
+        r.timedOut ? (
+          <div key={`r${i}`} className="timedout-wrap">
+            <Row pattern={pattern} />
+            <span className="timedout-label">⏱ Time’s up</span>
+          </div>
+        ) : (
+          <Row key={`r${i}`} pattern={pattern} letters={r.letters} fb={r.fb} animate={i >= seen.current} />
+        )
       ))}
       {current != null && (
         <Row

@@ -102,7 +102,8 @@ export function Home({ onHost, onJoin, onResume, saved, error, initialCode }) {
               <span className="chip miss">not in it</span>
             </li>
             <li>Keep guessing until you both get it. <b>Fewest guesses wins the round.</b></li>
-            <li>First to 5 round wins takes the game.</li>
+            <li>Each guess is on a timer (2 minutes by default). Run out and that guess is used up.</li>
+            <li>First to win the set number of rounds (5 by default) takes the game.</li>
           </ol>
         </div>
       )}
