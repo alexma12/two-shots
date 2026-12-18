@@ -16,8 +16,8 @@ export function botDelay(state, kind) {
 }
 
 /** The bot's word when it has to pick one (duel / word master). */
-export function botSetWord() {
-  const { word, category } = pickWord()
+export function botSetWord(state) {
+  const { word, category } = pickWord([], null, state?.settings?.maxLetters || 8)
   return { type: 'setSecret', word, category, strict: true }
 }
 

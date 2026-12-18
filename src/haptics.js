@@ -5,7 +5,18 @@
 //    one and toggle it. iOS may only play it right after a tap.
 
 let iosSwitch = null
+/** A text field has focus (the phone's keyboard is probably open). */
+function typing() {
+  const el = document.activeElement
+  if (!el || el === document.body) return false
+  if (el.isContentEditable || el.tagName === 'TEXTAREA') return true
+  return el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(el.type)
+}
+
 function iosTick() {
+  // Clicking the hidden switch takes focus from whatever field you're typing
+  // in, which closes the phone's keyboard. Skip the haptic instead.
+  if (typing()) return
   if (!iosSwitch) {
     const label = document.createElement('label')
     label.setAttribute('aria-hidden', 'true')

@@ -188,7 +188,7 @@ export function useSession() {
         botTimers.current.delete(todo.key)
         setHostState((s) => {
           if (!botTodos(s).some((x) => x.key === todo.key)) return s // no longer needed
-          return apply(s, todo.id, todo.kind === 'setup' ? botSetWord() : botGuess(s, todo.id))
+          return apply(s, todo.id, todo.kind === 'setup' ? botSetWord(s) : botGuess(s, todo.id))
         })
       }, botDelay(hostState, todo.kind))
       botTimers.current.set(todo.key, t)

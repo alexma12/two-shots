@@ -45,9 +45,11 @@ export const CATEGORIES = Object.keys(WORD_LISTS)
 export const ALL_WORDS = [...new Set(Object.values(WORD_LISTS).flat())]
 
 /** A random { word, category } not used recently. */
-export function pickWord(used = [], category = null) {
+export function pickWord(used = [], category = null, maxLetters = Infinity) {
   const cats = category ? [category] : CATEGORIES
-  const pool = cats.flatMap((c) => WORD_LISTS[c].map((word) => ({ word, category: c })))
+  const all = cats.flatMap((c) => WORD_LISTS[c].map((word) => ({ word, category: c })))
+  const short = all.filter((p) => p.word.length <= maxLetters)
+  const pool = short.length ? short : all
   const fresh = pool.filter((p) => !used.includes(p.word))
   const from = fresh.length ? fresh : pool
   return from[Math.floor(Math.random() * from.length)]

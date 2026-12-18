@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LENGTH_OPTIONS, MODES, TIMER_OPTIONS } from '../game'
+import { LENGTH_OPTIONS, MAX_LETTER_OPTIONS, MODES, TIMER_OPTIONS, mysteryOn } from '../game'
 
 const timerLabel = (s) => (s === 0 ? 'Off' : `${s / 60} min`)
 const lengthLabel = (mode, n) => (mode === 'duel' ? `First to ${n}` : `${n} rounds`)
@@ -9,7 +9,8 @@ export const settingsSummary = (s) =>
     MODES[s.mode].name,
     s.timer ? `⏱ ${timerLabel(s.timer)} per guess` : 'No timer',
     lengthLabel(s.mode, s.length),
-    s.mystery && '❓ Mystery category',
+    `Up to ${s.maxLetters ?? 8} letters`,
+    mysteryOn(s) && '❓ Mystery category',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -50,13 +51,24 @@ export function SettingsCard({ settings, dispatch }) {
         ))}
       </div>
 
-      <label className="toggle mt">
-        <span>
-          <b>❓ Mystery category</b>
-          <small>Hidden until after your first guess</small>
-        </span>
-        <input type="checkbox" checked={settings.mystery} onChange={(e) => set({ mystery: e.target.checked })} />
-      </label>
+      <span className="label mt">Longest word</span>
+      <div className="segmented">
+        {MAX_LETTER_OPTIONS.map((n) => (
+          <button key={n} className={settings.maxLetters === n ? 'on' : ''} onClick={() => set({ maxLetters: n })}>
+            {n}
+          </button>
+        ))}
+      </div>
+
+      {settings.mode !== 'duel' && (
+        <label className="toggle mt">
+          <span>
+            <b>❓ Mystery category</b>
+            <small>Hidden until after your first guess</small>
+          </span>
+          <input type="checkbox" checked={settings.mystery} onChange={(e) => set({ mystery: e.target.checked })} />
+        </label>
+      )}
     </div>
   )
 }

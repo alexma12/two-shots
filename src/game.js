@@ -12,7 +12,7 @@
 import { pickWord } from './words.js'
 
 export const MAX_PLAYERS = 8
-export const MAX_LETTERS = 16
+export const MAX_LETTERS = 16 // hard limit; the host picks a lower cap in settings
 export const MODES = {
   speed: { name: 'Speed round', min: 2, max: MAX_PLAYERS, blurb: 'Same word for everyone. First to solve wins.' },
   master: { name: 'Word master', min: 3, max: MAX_PLAYERS, blurb: 'One player picks the word, everyone else races.' },
@@ -23,16 +23,19 @@ export const MASTER_POINTS = 2
 
 // Host-chosen settings. timer = seconds per guess (0 = off). length = rounds
 // to play (speed / master) or round wins needed (duel). mystery = hide the
-// category until after your first guess.
-export const DEFAULT_SETTINGS = { mode: 'speed', timer: 120, length: 5, mystery: false }
+// category until after your first guess (not in duel, where you pick the
+// category for each other). maxLetters = longest word allowed.
+export const DEFAULT_SETTINGS = { mode: 'speed', timer: 120, length: 5, mystery: false, maxLetters: 8 }
 export const TIMER_OPTIONS = [0, 60, 120, 180, 300]
 export const LENGTH_OPTIONS = [3, 5, 7, 10]
+export const MAX_LETTER_OPTIONS = [5, 6, 7, 8, 10, 12]
 
 const TIMEOUT = '__timeout__' // pending marker for a guess that ran out of time
 const GAME_WORD = '__game__' // secrets key for a word the app picked
 const BOT_NAMES = ['Robo', 'Beep', 'Chip', 'Byte', 'Sprocket', 'Widget', 'Bolt']
 
 export const settingsOf = (state) => ({ ...DEFAULT_SETTINGS, ...state.settings })
+export const mysteryOn = (settings) => !!settings.mystery && settings.mode !== 'duel'
 
 /** Uppercase, keep A-Z / 0-9 / single spaces. */
 export function normalizeWord(s) {
@@ -126,7 +129,7 @@ function startRound(state) {
   const players = ids(state)
   const base = { ...state, ...emptyRound(), round: state.round + 1 }
   if (mode === 'speed') {
-    const { word, category } = pickWord(state.usedWords)
+    const { word, category } = pickWord(state.usedWords, null, settingsOf(state).maxLetters)
     return {
       ...base,
       secrets: { [GAME_WORD]: { word, category, strict: true } },
@@ -282,6 +285,7 @@ export function apply(state, who, action) {
       if (TIMER_OPTIONS.includes(action.timer)) s.timer = action.timer
       if (LENGTH_OPTIONS.includes(action.length)) s.length = action.length
       if (typeof action.mystery === 'boolean') s.mystery = action.mystery
+      if (MAX_LETTER_OPTIONS.includes(action.maxLetters)) s.maxLetters = action.maxLetters
       return { ...state, settings: s }
     }
     case 'start': {
@@ -293,7 +297,7 @@ export function apply(state, who, action) {
       if (state.phase !== 'setup' || !neededSetters(state).includes(who) || state.secrets[who]) return state
       const word = normalizeWord(action.word)
       const n = lettersOf(word).length
-      if (n < 2 || n > MAX_LETTERS) return state
+      if (n < 2 || n > Math.min(MAX_LETTERS, settingsOf(state).maxLetters)) return state
       const category = (action.category || '').trim().slice(0, 24) || 'Anything'
       // strict: the word is in the dictionary, so guesses must be real words too.
       const secrets = { ...state.secrets, [who]: { word, category, strict: !!action.strict } }
@@ -398,7 +402,7 @@ export function viewFor(state, me) {
     master: state.master ? { id: state.master, name: name(state.master) } : null,
     myTarget: myTargetSecret
       ? {
-          category: settings.mystery && myGuesses.length === 0 && !roundOver ? null : myTargetSecret.category,
+          category: mysteryOn(settings) && myGuesses.length === 0 && !roundOver ? null : myTargetSecret.category,
           pattern: patternOf(myTargetSecret.word),
           strict: !!myTargetSecret.strict,
           word: roundOver || iDone ? myTargetSecret.word : null,

@@ -12,7 +12,8 @@ export function Setup({ view, dispatch, onReact }) {
   const [word, setWord] = useState('')
   const clean = normalizeWord(word)
   const n = lettersOf(clean).length
-  const valid = n >= 2 && n <= MAX_LETTERS && category.trim()
+  const maxLetters = Math.min(MAX_LETTERS, view.settings.maxLetters || MAX_LETTERS)
+  const valid = n >= 2 && n <= maxLetters && category.trim()
   const [checking, setChecking] = useState(false)
   const [notFound, setNotFound] = useState(null) // the word the dictionary didn't know
 
@@ -101,7 +102,9 @@ export function Setup({ view, dispatch, onReact }) {
         </label>
         <WordPreview word={clean} />
         <p className="muted small">
-          {n > MAX_LETTERS ? `Max ${MAX_LETTERS} letters` : `${n} letters · spaces show as gaps`}
+          {n > maxLetters
+            ? `Too long: max ${maxLetters} letters`
+            : `${n}/${maxLetters} letters · spaces show as gaps`}
         </p>
       </div>
 
